@@ -687,7 +687,7 @@ async function discoverServer(token) {
   const chosen = servers[0];
   const seen = new Set();
   const conns = [];
-  for (const c of asArray(chosen.connection)) {
+  for (const c of asArray(chosen.connections || chosen.connection || chosen.Connection)) {
     if (!c || typeof c.uri !== 'string') continue;
     const addr = String(c.address || '');
     if (addr.includes(':')) continue; // skip IPv6 endpoints
@@ -752,6 +752,56 @@ async function pollPin(id) {
   activeBase = server.reachable ? server.bestUrl : null;
   serverNameCache = { name: server.name, at: Date.now() };
   return { ok: true, authorized: true, serverName: server.name, serverReachable: server.reachable };
+}
+
+/*
+ * Self-heal: if config.json holds a Plex token but no server URLs (e.g. the
+ * connection list was saved empty by an older build), ask plex.tv for the
+ * server's connections once and persist them. Never logs the token.
+ */
+let discoveryInFlight = null;
+let discoveryLastAttempt = 0;
+const DISCOVERY_RETRY_MS = 30000;
+
+function needsConnectionDiscovery() {
+  return !!(String(config.token || '').trim()) && connectionInfo().candidates.length === 0;
+}
+
+async function ensureDiscovered(force = false) {
+  if (!needsConnectionDiscovery()) return false;
+  if (discoveryInFlight) return discoveryInFlight;
+  if (!force && Date.now() - discoveryLastAttempt < DISCOVERY_RETRY_MS) return false;
+  discoveryLastAttempt = Date.now();
+  discoveryInFlight = (async () => {
+    console.log('[parkarr] Re-discovering Plex connections from saved token...');
+    try {
+      const server = await discoverServer(String(config.token).trim());
+      if (!server || (!server.bestUrl && !server.connections.length)) {
+        console.warn('[parkarr] Re-discovery could not find a usable Plex server connection.');
+        return false;
+      }
+      const connections = server.connections.map((c) => ({ uri: c.uri, local: c.local, relay: c.relay, protocol: c.protocol }));
+      writeConfig({
+        ...config,
+        plexUrl: server.bestUrl || config.plexUrl || null,
+        connections,
+        serverName: server.name || config.serverName || null,
+        machineIdentifier: server.machineIdentifier || config.machineIdentifier || null,
+        updatedAt: new Date().toISOString()
+      });
+      activeBase = server.reachable ? server.bestUrl : null;
+      serverNameCache = { name: server.name, at: Date.now() };
+      invalidateHubsCache();
+      console.log(`[parkarr] Re-discovery saved ${connections.length} connection(s) for "${server.name}" (reachable: ${server.reachable}).`);
+      return true;
+    } catch (err) {
+      console.warn('[parkarr] Re-discovery failed:', redact((err && err.message) || String(err)));
+      return false;
+    } finally {
+      discoveryInFlight = null;
+    }
+  })();
+  return discoveryInFlight;
 }
 
 async function handleSetup(body) {
@@ -1435,6 +1485,10 @@ const server = http.createServer(async (req, res) => {
   }
   const p = url.pathname;
   try {
+    // Self-heal a saved config.json that has a Plex token but no server URLs yet.
+    if (p.startsWith('/api/') && p !== '/api/health' && p !== '/api/setup' && p !== '/api/logout' && p !== '/api/qr/link.svg' && !isDemoRequest(url)) {
+      if (needsConnectionDiscovery()) await ensureDiscovered();
+    }
     if (p === '/api/health' && req.method === 'GET') {
       return sendJson(res, 200, { ok: true, name: APP_NAME, version: APP_VERSION });
     }
@@ -1525,6 +1579,7 @@ setInterval(() => {
 
 server.listen(PORT, HOST, () => {
   console.log(`[parkarr] ${APP_NAME} v${APP_VERSION} listening on http://${HOST}:${PORT}${DEMO_ENV ? ' (DEMO_MODE)' : ''} — data dir: ${DATA_DIR}`);
+  if (needsConnectionDiscovery()) ensureDiscovered(true).catch(() => {});
 });
 
 function shutdown() {
