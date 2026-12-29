@@ -956,8 +956,48 @@ async function buildHubs() {
   };
   const movies = dedupe(recentItems.filter((it) => it.type === 'movie'))
     .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 30).map(listItem);
-  const shows = dedupe(recentItems.filter((it) => it.type === 'show'))
+  let shows = dedupe(recentItems.filter((it) => it.type === 'show'))
     .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 30).map(listItem);
+
+  // Plex's /library/recentlyAdded lists TV items as episodes, so the show
+  // filter above is usually empty. Fall back to each TV library section's
+  // recentlyAdded and fold episodes/seasons into one card per show.
+  if (!shows.length) {
+    try {
+      const sectionsJson = await plexJson('/library/sections', { timeout: 15000 });
+      const tvSections = extractItems(sectionsJson).filter((sec) => sec && sec.type === 'show' && sec.key != null);
+      const collected = [];
+      for (const sec of tvSections) {
+        try {
+          const sj = await plexJson(`/library/sections/${encodeURIComponent(String(sec.key))}/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=20`, { timeout: 15000 });
+          for (const it of extractItems(sj).map(normalizeItem).filter(Boolean)) {
+            if (it.type === 'show') {
+              collected.push(it);
+            } else if ((it.type === 'episode' || it.type === 'season') && it.showRatingKey) {
+              collected.push({
+                ...it,
+                ratingKey: it.showRatingKey,
+                key: '/library/metadata/' + it.showRatingKey,
+                type: 'show',
+                title: it.showTitle || it.title,
+                showTitle: null,
+                showRatingKey: null,
+                seasonRatingKey: null,
+                season: null,
+                episode: null,
+                thumb: it.grandparentThumb || it.parentThumb || it.thumb,
+                grandparentThumb: it.grandparentThumb || null,
+                summary: ''
+              });
+            }
+          }
+        } catch {}
+      }
+      collected.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+      shows = dedupe(collected).slice(0, 30).map(listItem);
+    } catch {}
+  }
+
   return {
     ok: true,
     demo: false,
