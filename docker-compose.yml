@@ -1,0 +1,26 @@
+services:
+  plexcar:
+    build: .
+    image: plexcar:latest
+    container_name: plexcar
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8787}:8787"
+    environment:
+      PORT: 8787
+      DATA_DIR: /data
+      PLEX_URL: ${PLEX_URL:-}
+      PLEX_TOKEN: ${PLEX_TOKEN:-}
+      PLEX_SERVER_NAME: ${PLEX_SERVER_NAME:-TMD}
+      DEMO_MODE: ${DEMO_MODE:-0}
+    volumes:
+      - plexcar_data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  plexcar_data:

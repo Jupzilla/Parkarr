@@ -1,0 +1,13 @@
+{
+  "name": "PlexCar",
+  "short_name": "PlexCar",
+  "description": "Big-touch, car-screen friendly Plex player.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07090d",
+  "theme_color": "#07090d",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
