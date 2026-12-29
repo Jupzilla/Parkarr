@@ -1035,6 +1035,7 @@
     if (window.Hls) return Promise.resolve(window.Hls);
     if (hlsLoader) return hlsLoader;
     const sources = [
+      '/vendor/hls.min.js',
       'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js',
       'https://unpkg.com/hls.js@1.5.17/dist/hls.min.js'
     ];
@@ -1170,7 +1171,12 @@
 
   function showPlayerError(kind, message) {
     const p = state.player;
-    if (p) { clearTimeout(p.loadWatchdog); p.errorCount = 4; }
+    if (p) {
+      clearTimeout(p.loadWatchdog);
+      p.errorCount = 4;
+      // Release the Plex transcode immediately so Retry is not refused (HTTP 400).
+      if (p.session && p.session.sessionId && !p.session.demo) stopSession(p.session.sessionId);
+    }
     $('#player-loading').hidden = true;
     $('#player-buffering').hidden = true;
     const titles = { load: 'Could not start playback', timeout: 'Playback timed out' };
@@ -1234,7 +1240,9 @@
     p.ratingKey = ratingKey;
     p.session = s;
     p.mode = s.mode;
-    p.baseSec = s.mode === 'direct' ? 0 : (s.offset || 0) / 1000;
+    // HLS now transcodes from offset 0 and seeks on the client, so the video's
+    // own currentTime is absolute for both direct and HLS playback.
+    p.baseSec = s.mode === 'demo' ? (s.offset || 0) / 1000 : 0;
     p.metaReady = false;
     p.loadingSession = false;
     p.playing = false;
@@ -1289,6 +1297,7 @@
     if (!p || token !== p.playToken) return;
     p.mode = 'hls';
     const url = apiUrl(s.playUrl);
+    const resumeSec = Math.max(0, (s.offset || 0) / 1000);
     const Hls = await loadHls();
     if (state.player !== p || token !== p.playToken || p.closed) return;
     if (Hls && Hls.isSupported()) {
@@ -1296,6 +1305,7 @@
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: false,
+        startPosition: resumeSec > 0 ? resumeSec : -1,
         backBufferLength: 30,
         maxBufferLength: 30,
         maxMaxBufferLength: 60,
@@ -1323,6 +1333,9 @@
       videoEl.load();
       videoEl.addEventListener('loadedmetadata', () => {
         if (state.player !== p || token !== p.playToken) return;
+        if (resumeSec > 0 && (!Number.isFinite(videoEl.duration) || resumeSec < videoEl.duration - 1)) {
+          try { videoEl.currentTime = resumeSec; } catch (err) {}
+        }
         p.switching = false;
         attemptPlay();
       }, { once: true });

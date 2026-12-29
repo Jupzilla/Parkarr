@@ -443,7 +443,8 @@ function listItem(item) {
 /* Transcode / playback sessions                                       */
 /* ------------------------------------------------------------------ */
 
-const sessions = new Map(); // sid -> { id, mode, ratingKey, base, partKey, createdAt, lastSeen, duration }
+const sessions = new Map(); // sid -> { id, mode, ratingKey, base, partKey, master, startQuery, createdAt, lastSeen, duration }
+const pendingStops = new Map(); // sid -> Promise of a Plex transcode stop still in flight
 const MAX_SESSIONS = 24;
 
 function rememberSession(session) {
@@ -492,7 +493,10 @@ function buildTranscodeParams(sid, ratingKey, offsetMs, quality) {
     includeSubtitles: '1',
     location: 'local',
     session: sid,
-    offset: String(Math.max(0, Math.round(offsetMs))),
+    // Always transcode from the start of the file and seek on the client.
+    // Plex HLS with a non-zero offset serves 188-byte PAT-only placeholder
+    // segments for the first fragments, so hls.js would get zero video.
+    offset: '0',
     autoAdjustQuality: '0'
   });
 }
@@ -501,11 +505,28 @@ async function startTranscode(sid, ratingKey, offsetMs, quality) {
   const params = buildTranscodeParams(sid, ratingKey, offsetMs, quality);
   const query = params.toString();
   const plexPath = '/video/:/transcode/universal/start.m3u8?' + query;
-  const res = await plexFetch(plexPath, {
+  const reqOpts = {
     headers: { Accept: '*/*', 'X-Plex-Session-Identifier': sid },
     timeout: 30000,
     tokenQuery: true
-  });
+  };
+  let res = await plexFetch(plexPath, reqOpts);
+  if (res.status === 400) {
+    // Plex's universal transcoder answers HTTP 400 while a previous transcode
+    // session is still releasing the transcoder: stop this session id, give
+    // Plex a moment, then retry once.
+    try { await res.body?.cancel(); } catch {}
+    try {
+      const stopRes = await plexFetch(`/video/:/transcode/universal/stop?session=${encodeURIComponent(sid)}`, {
+        headers: { Accept: '*/*', 'X-Plex-Session-Identifier': sid },
+        timeout: 5000,
+        tokenQuery: true
+      });
+      try { await stopRes.body?.cancel(); } catch {}
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    res = await plexFetch(plexPath, reqOpts);
+  }
   if (!res.ok) {
     try { await res.body?.cancel(); } catch {}
     throw new PlexError(502, `Plex transcoder could not start this title (HTTP ${res.status}).`);
@@ -520,20 +541,36 @@ async function startTranscode(sid, ratingKey, offsetMs, quality) {
 async function stopSession(sid) {
   const id = String(sid || '');
   const session = sessions.get(id);
-  if (!session) return { ok: true };
+  if (!session) {
+    // A stop for this id may already be on its way to Plex; wait for it so a
+    // new transcode never races an unreleased one.
+    const inFlight = pendingStops.get(id);
+    if (inFlight) { try { await inFlight; } catch {} }
+    return { ok: true };
+  }
   sessions.delete(id);
   if (session.mode === 'hls' && !session.demo) {
-    try {
-      const res = await plexFetch(`/video/:/transcode/universal/stop?session=${encodeURIComponent(id)}`, {
-        headers: { Accept: '*/*', 'X-Plex-Session-Identifier': id },
-        timeout: 5000,
-        tokenQuery: true,
-        preferBase: session.base
-      });
-      try { await res.body?.cancel(); } catch {}
-    } catch {}
+    const stopPromise = (async () => {
+      try {
+        const res = await plexFetch(`/video/:/transcode/universal/stop?session=${encodeURIComponent(id)}`, {
+          headers: { Accept: '*/*', 'X-Plex-Session-Identifier': id },
+          timeout: 5000,
+          tokenQuery: true,
+          preferBase: session.base
+        });
+        try { await res.body?.cancel(); } catch {}
+      } catch {}
+    })();
+    pendingStops.set(id, stopPromise);
+    try { await stopPromise; } finally { if (pendingStops.get(id) === stopPromise) pendingStops.delete(id); }
   }
   return { ok: true };
+}
+
+async function stopAllTranscodes() {
+  const active = [...sessions.values()].filter((s) => s.mode === 'hls' && !s.demo);
+  if (active.length) await Promise.allSettled(active.map((s) => stopSession(s.id)));
+  if (pendingStops.size) await Promise.allSettled([...pendingStops.values()]);
 }
 
 function stopAllSessions() {
@@ -1195,8 +1232,13 @@ async function handlePlay(ratingKey, url) {
     return { ...base, mode: 'direct', playUrl: `/api/direct/${sid}` };
   }
 
+  // A Plex universal transcoder refuses a new start (HTTP 400) while a prior
+  // transcode session is still alive. Release any active Parkarr HLS session
+  // (Jp is the only viewer) and wait for in-flight stops first.
+  await stopAllTranscodes();
+
   const started = await startTranscode(sid, ratingKey, offset, quality);
-  const session = { id: sid, mode: 'hls', ratingKey, base: started.base, startQuery: started.startQuery, createdAt: Date.now(), lastSeen: Date.now(), duration };
+  const session = { id: sid, mode: 'hls', ratingKey, base: started.base, master: started.master, startQuery: started.startQuery, createdAt: Date.now(), lastSeen: Date.now(), duration };
   rememberSession(session);
   return { ...base, mode: 'hls', playUrl: `/api/hls/${sid}/start.m3u8` };
 }
@@ -1222,9 +1264,16 @@ async function handleHls(req, res, url, sid, rest) {
   const qs = params.toString();
 
   let plexPath;
+  if (rest === 'start.m3u8' && session.master) {
+    // Serve the master playlist that startTranscode already fetched — do NOT
+    // call Plex start.m3u8 a second time for the same session.
+    const rewrittenMaster = rewritePlaylist(session.master, sid, '/video/:/transcode/universal/start.m3u8');
+    res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : rewrittenMaster);
+    return;
+  }
   if (rest === 'start.m3u8') {
-    // Re-issue the universal-transcoder start request with the exact parameters
-    // stored when /api/play created this session (the browser only knows the URL).
+    // Fallback for sessions created without a cached master.
     plexPath = `/video/:/transcode/universal/start.m3u8?${session.startQuery || ''}`;
   } else if (rest.startsWith('abs/')) {
     const abs = '/' + rest.slice(4);
@@ -1569,13 +1618,15 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-/* Periodic cleanup of stale playback sessions */
+/* Periodic cleanup of stale playback sessions.
+ * 2-minute idle timeout, checked every 30 s: an abandoned Plex transcode
+ * blocks new transcode starts (HTTP 400) until it is released. */
 setInterval(() => {
   const now = Date.now();
   for (const s of [...sessions.values()]) {
-    if (now - s.lastSeen > 30 * 60 * 1000) stopSession(s.id).catch(() => {});
+    if (now - s.lastSeen > 120 * 1000) stopSession(s.id).catch(() => {});
   }
-}, 5 * 60 * 1000).unref();
+}, 30 * 1000).unref();
 
 server.listen(PORT, HOST, () => {
   console.log(`[parkarr] ${APP_NAME} v${APP_VERSION} listening on http://${HOST}:${PORT}${DEMO_ENV ? ' (DEMO_MODE)' : ''} — data dir: ${DATA_DIR}`);
