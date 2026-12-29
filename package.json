@@ -1,8 +1,8 @@
 {
-  "name": "plexcar",
+  "name": "parkarr",
   "version": "1.0.0",
   "private": true,
-  "description": "PlexCar — a car-screen friendly, self-hosted Plex web player (zero npm dependencies).",
+  "description": "Parkarr — a car-screen friendly, self-hosted Plex web player (zero npm dependencies).",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -3,7 +3,7 @@
  * Tiny dependency-free QR Code encoder (ISO/IEC 18004, Model 2).
  *
  * Scope: Byte mode, single-block versions 1-2 with ECC level L/M/Q/H. That is
- * plenty for the one static code PlexCar shows on the Setup screen:
+ * plenty for the one static code Parkarr shows on the Setup screen:
  * "https://plex.tv/link" (20 bytes → version 2-M, 25×25 modules).
  *
  * Exports: makeMatrix(text, ecl) -> number[][] (0/1, row-major)

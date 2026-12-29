@@ -1,6 +1,6 @@
 'use strict';
 /*
- * PlexCar demo catalogue.
+ * Parkarr demo catalogue.
  *
  * This module is ONLY used for local visual previews / screenshots (DEMO_MODE=1
  * or ?demo=1). It never talks to Plex and contains no real library data — just

@@ -1,4 +1,4 @@
-/* PlexCar front-end — vanilla JS, no build step. */
+/* Parkarr front-end — vanilla JS, no build step. */
 (function () {
   'use strict';
 
@@ -110,7 +110,7 @@
     try {
       res = await fetch(apiUrl(path), { headers: { Accept: 'application/json' }, cache: 'no-store' });
     } catch (err) {
-      const e = new Error('Cannot reach the PlexCar server.');
+      const e = new Error('Cannot reach the Parkarr server.');
       e.status = 0;
       throw e;
     }
@@ -134,7 +134,7 @@
         body: JSON.stringify(body || {})
       });
     } catch (err) {
-      const e = new Error('Cannot reach the PlexCar server.');
+      const e = new Error('Cannot reach the Parkarr server.');
       e.status = 0;
       throw e;
     }
@@ -444,7 +444,7 @@
     } catch (err) {
       if (seq !== state.hubsSeq) return;
       state.hubsLoading = false;
-      state.hubsError = err.status === 428 ? 'PlexCar is not connected to Plex yet. Open Setup to sign in.' : (err.message || 'Request failed');
+      state.hubsError = err.status === 428 ? 'Parkarr is not connected to Plex yet. Open Setup to sign in.' : (err.message || 'Request failed');
     }
     if (state.view === 'home') renderHome();
   }
@@ -785,11 +785,11 @@
       const canExit = !cfg.demoDefault;
       statusCard = '<div class="setup-card full">' +
         '<h2>Demo preview is on</h2>' +
-        '<p>You\u2019re looking at PlexCar with sample cards, generated covers and a short preview clip. No Plex account or server is being used.</p>' +
+        '<p>You\u2019re looking at Parkarr with sample cards, generated covers and a short preview clip. No Plex account or server is being used.</p>' +
         '<div class="setup-actions">' +
           (canExit
             ? '<button class="btn primary lg" type="button" data-focusable data-action="toggle-demo">' + ICON.back + '<span>Exit demo preview</span></button>'
-            : '<span class="setup-msg info" style="margin-top:0">DEMO_MODE=1 is set in the server environment. Remove it and restart PlexCar to leave the preview.</span>') +
+            : '<span class="setup-msg info" style="margin-top:0">DEMO_MODE=1 is set in the server environment. Remove it and restart Parkarr to leave the preview.</span>') +
           '<button class="btn lg" type="button" data-focusable data-action="tab" data-view="home">Open Home</button>' +
         '</div>' +
       '</div>';
@@ -802,7 +802,7 @@
           '<span class="status-badge"><span class="dot"></span>Connected to ' + esc(cfg.serverName || 'your Plex server') + '</span>' +
           '<span class="chip">' + esc(cfg.source === 'env' ? 'via environment' : 'signed in with Plex') + '</span>' +
         '</div>' +
-        '<p>PlexCar is talking to ' + esc(cfg.serverName || 'your Plex server') + ' from the server side. Your Plex token stays in <code>/data/config.json</code> (owner-only permissions) and is never sent to this page.</p>' +
+        '<p>Parkarr is talking to ' + esc(cfg.serverName || 'your Plex server') + ' from the server side. Your Plex token stays in <code>/data/config.json</code> (owner-only permissions) and is never sent to this page.</p>' +
         envNote +
         (s.info ? '<div class="setup-msg ok">' + esc(s.info) + '</div>' : '') +
         '<div class="setup-actions">' +
@@ -813,7 +813,7 @@
     } else {
       statusCard = '<div class="setup-card full">' +
         '<div class="status-row"><span class="status-badge off"><span class="dot"></span>Not connected yet</span></div>' +
-        '<p>Connect PlexCar to your Plex Media Server. Pick whichever way you prefer below — Plex sign-in is the easiest and no password is typed here.</p>' +
+        '<p>Connect Parkarr to your Plex Media Server. Pick whichever way you prefer below — Plex sign-in is the easiest and no password is typed here.</p>' +
         (s.info ? '<div class="setup-msg ok">' + esc(s.info) + '</div>' : '') +
       '</div>';
     }
@@ -839,7 +839,7 @@
           '<button class="btn ghost sm" type="button" data-focusable data-action="pin-cancel">Cancel</button>' +
         '</div>';
     } else {
-      pinBody = '<p>Get a 4-character code here, scan the QR or open <strong>plex.tv/link</strong> on your phone, and type the code. PlexCar signs in and finds your server automatically — no password on this screen.</p>' +
+      pinBody = '<p>Get a 4-character code here, scan the QR or open <strong>plex.tv/link</strong> on your phone, and type the code. Parkarr signs in and finds your server automatically — no password on this screen.</p>' +
         (s.pinExpired ? '<div class="setup-msg error">That code expired. Request a new one.</div>' : '') +
         (s.pinError ? '<div class="setup-msg error">' + esc(s.pinError) + '</div>' : '') +
         '<div class="setup-actions">' +
@@ -872,18 +872,18 @@
 
     const demoCard = '<div class="setup-card full">' +
       '<h2>Preview with demo cards</h2>' +
-      '<p>Just want to see how PlexCar looks and feels? Open the demo preview — sample cards, generated covers and a short clip, no Plex connection needed.</p>' +
+      '<p>Just want to see how Parkarr looks and feels? Open the demo preview — sample cards, generated covers and a short clip, no Plex connection needed.</p>' +
       '<div class="setup-actions"><button class="btn lg" type="button" data-focusable data-action="toggle-demo">' + ICON.play + '<span>Open demo preview</span></button></div>' +
     '</div>';
 
     viewEl.innerHTML = '<div class="setup-wrap">' +
       '<div class="setup-head">' +
         '<h1>Setup</h1>' +
-        '<p>PlexCar v' + esc(cfg.version || APP_VERSION_FALLBACK) + ' · big-touch Plex for your car screen</p>' +
+        '<p>Parkarr v' + esc(cfg.version || APP_VERSION_FALLBACK) + ' · big-touch Plex for your car screen</p>' +
       '</div>' +
       statusCard +
       (demo ? '' : '<div class="setup-stack">' + pinCard + manualCard + demoCard + '</div>') +
-      '<div class="setup-foot">Security: PlexCar has no login of its own — keep it on your home network, Tailscale or behind an authenticated reverse proxy. The Plex token is stored only on the server in <code>/data/config.json</code> (0600); proxied artwork and streams never expose it to the browser.</div>' +
+      '<div class="setup-foot">Security: Parkarr has no login of its own — keep it on your home network, Tailscale or behind an authenticated reverse proxy. The Plex token is stored only on the server in <code>/data/config.json</code> (0600); proxied artwork and streams never expose it to the browser.</div>' +
     '</div>';
   }
 
@@ -1378,12 +1378,12 @@
       } else {
         hintEl.hidden = true;
       }
-      document.title = (s.showTitle || s.title || '') + ' — PlexCar';
+      document.title = (s.showTitle || s.title || '') + ' — Parkarr';
     } else {
       titleEl.textContent = s.title;
       subEl.textContent = 'Movie' + (s.year ? ' · ' + s.year : '') + (s.duration ? ' · ' + fmtRuntime(s.duration) : '');
       hintEl.hidden = true;
-      document.title = (s.title || '') + ' — PlexCar';
+      document.title = (s.title || '') + ' — Parkarr';
     }
   }
 
@@ -1597,7 +1597,7 @@
     playerEl.hidden = true;
     playerEl.classList.remove('controls-hidden', 'cursor-none');
     document.body.classList.remove('player-open');
-    document.title = 'PlexCar';
+    document.title = 'Parkarr';
     state.player = null;
   }
 
@@ -1629,7 +1629,7 @@
     p.errorCount = (p.errorCount || 0) + 1;
     const s = p.session;
     const tMs = Math.round(playerAbsTime() * 1000);
-    console.warn('[plexcar] media error', origin, (data && (data.type || data.reason || data.details)) || '', 'attempt', p.errorCount);
+    console.warn('[parkarr] media error', origin, (data && (data.type || data.reason || data.details)) || '', 'attempt', p.errorCount);
     if (!s || p.errorCount > 3 || p.loadingSession) {
       showPlayerError(origin === 'demo' ? 'demo' : 'playback');
       return;

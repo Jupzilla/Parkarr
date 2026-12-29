@@ -1,6 +1,6 @@
 {
-  "name": "PlexCar",
-  "short_name": "PlexCar",
+  "name": "Parkarr",
+  "short_name": "Parkarr",
   "description": "Big-touch, car-screen friendly Plex player.",
   "start_url": "/",
   "display": "standalone",

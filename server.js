@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * PlexCar — a car-screen friendly, self-hosted Plex web player.
+ * Parkarr — a car-screen friendly, self-hosted Plex web player.
  *
  * Zero npm dependencies: Node 20+ built-ins only (http, fetch, fs, crypto).
  *
@@ -9,7 +9,7 @@
  *  - The Plex token never leaves the server. The browser only talks to this app.
  *  - Posters, HLS playlists/segments and direct streams are all proxied through
  *    this server (same-origin, no token in URLs the browser sees, no mixed
- *    content when PlexCar itself is served over HTTPS/Tailscale).
+ *    content when Parkarr itself is served over HTTPS/Tailscale).
  *  - Configuration lives in $DATA_DIR/config.json (0600). PLEX_URL / PLEX_TOKEN
  *    env vars take priority over the stored config.
  *  - DEMO_MODE=1 (or ?demo=1 on any API call) serves the sample catalogue from
@@ -28,7 +28,7 @@ const qr = require('./qr.js');
 // the Setup screen. Generated locally (see qr.js) — no external QR service.
 const LINK_QR_SVG = qr.toSvg(qr.makeMatrix('https://plex.tv/link', 'M'), { border: 4, dark: '#0b0e14', light: '#ffffff' });
 
-const APP_NAME = 'PlexCar';
+const APP_NAME = 'Parkarr';
 const APP_VERSION = '1.0.0';
 const ROOT_DIR = __dirname;
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
@@ -39,9 +39,9 @@ const HOST = process.env.HOST || '0.0.0.0';
 const DEMO_ENV = /^(1|true|yes)$/i.test(process.env.DEMO_MODE || '');
 const PREFERRED_SERVER_NAME = (process.env.PLEX_SERVER_NAME || 'TMD').trim().toLowerCase();
 const PLEX_TV = 'https://plex.tv';
-const PRODUCT = 'PlexCar';
+const PRODUCT = 'Parkarr';
 const PLATFORM = 'Web';
-const DEVICE = 'PlexCar';
+const DEVICE = 'Parkarr';
 const DEFAULT_QUALITY = '720';
 
 /* ------------------------------------------------------------------ */
@@ -84,7 +84,7 @@ function writeConfig(next) {
     fs.renameSync(tmp, CONFIG_FILE);
     try { fs.chmodSync(CONFIG_FILE, 0o600); } catch {}
   } catch (err) {
-    console.error('[plexcar] Could not write config file:', err.message);
+    console.error('[parkarr] Could not write config file:', err.message);
   }
 }
 
@@ -239,7 +239,7 @@ function plexHeaders(token, extra) {
     'X-Plex-Device-Name': APP_NAME,
     'X-Plex-Platform': PLATFORM,
     'X-Plex-Platform-Version': '1.0',
-    'X-Plex-Model': 'PlexCar Web',
+    'X-Plex-Model': 'Parkarr Web',
     'X-Plex-Language': 'en'
   }, extra || {});
 }
@@ -253,7 +253,7 @@ function plexTvHeaders(token) {
     'X-Plex-Device': DEVICE,
     'X-Plex-Device-Name': APP_NAME,
     'X-Plex-Platform': PLATFORM,
-    'X-Plex-Model': 'PlexCar Web'
+    'X-Plex-Model': 'Parkarr Web'
   };
   if (token) h['X-Plex-Token'] = token;
   return h;
@@ -888,7 +888,7 @@ async function handleHubs(res, url) {
   if (isDemoRequest(url)) return sendJson(res, 200, demo.hubs());
   const conn = connectionInfo();
   if (!conn.token || !conn.candidates.length) {
-    return sendJson(res, 428, { ok: false, code: 'not_configured', error: 'PlexCar is not connected to Plex yet. Open Setup.' });
+    return sendJson(res, 428, { ok: false, code: 'not_configured', error: 'Parkarr is not connected to Plex yet. Open Setup.' });
   }
   const now = Date.now();
   if (hubsCache && now - hubsCache.at < 15000) return sendJson(res, 200, hubsCache.value);
@@ -905,7 +905,7 @@ async function handleSearch(res, url) {
   if (isDemoRequest(url)) return sendJson(res, 200, demo.search(q));
   const conn = connectionInfo();
   if (!conn.token || !conn.candidates.length) {
-    return sendJson(res, 428, { ok: false, code: 'not_configured', error: 'PlexCar is not connected to Plex yet. Open Setup.' });
+    return sendJson(res, 428, { ok: false, code: 'not_configured', error: 'Parkarr is not connected to Plex yet. Open Setup.' });
   }
   const json = await plexJson(`/hubs/search?query=${encodeURIComponent(q)}&limit=30&includeCollections=0&includeExternalMedia=0`, { timeout: 15000 });
   const hubs = asArray(containerOf(json).Hub);
@@ -986,7 +986,7 @@ async function handleMetadataRoute(res, key, url) {
   }
   const conn = connectionInfo();
   if (!conn.token || !conn.candidates.length) {
-    return sendJson(res, 428, { ok: false, code: 'not_configured', error: 'PlexCar is not connected to Plex yet. Open Setup.' });
+    return sendJson(res, 428, { ok: false, code: 'not_configured', error: 'Parkarr is not connected to Plex yet. Open Setup.' });
   }
   sendJson(res, 200, await buildMetadata(key));
 }
@@ -1510,7 +1510,7 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) sendJson(res, status, { ok: false, error: message });
     else { try { res.destroy(); } catch {} }
     if (!(err instanceof PlexError) || status >= 500) {
-      console.error('[plexcar] error:', redact((err && err.stack) || String(err)));
+      console.error('[parkarr] error:', redact((err && err.stack) || String(err)));
     }
   }
 });
@@ -1524,7 +1524,7 @@ setInterval(() => {
 }, 5 * 60 * 1000).unref();
 
 server.listen(PORT, HOST, () => {
-  console.log(`[plexcar] ${APP_NAME} v${APP_VERSION} listening on http://${HOST}:${PORT}${DEMO_ENV ? ' (DEMO_MODE)' : ''} — data dir: ${DATA_DIR}`);
+  console.log(`[parkarr] ${APP_NAME} v${APP_VERSION} listening on http://${HOST}:${PORT}${DEMO_ENV ? ' (DEMO_MODE)' : ''} — data dir: ${DATA_DIR}`);
 });
 
 function shutdown() {
